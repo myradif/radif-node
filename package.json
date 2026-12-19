@@ -1,0 +1,55 @@
+{
+  "name": "@radif/node",
+  "version": "1.0.0",
+  "description": "Pay with Radif for Node.js: create, read and cancel payments, verify signed messages and match payments to orders.",
+  "license": "MIT",
+  "author": "Radif",
+  "homepage": "https://github.com/myradif/radif-node",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/myradif/radif-node.git"
+  },
+  "keywords": [
+    "radif",
+    "payments",
+    "pay with radif",
+    "webhook"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "sideEffects": false,
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/clean.mjs && tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && node scripts/mark-cjs.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs test/*.test.cjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "18.19.130",
+    "typescript": "5.9.3"
+  }
+}
