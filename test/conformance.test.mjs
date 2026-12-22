@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  ConfigurationError,
   isFinal,
   matchPayment,
   parsePayment,
+  PRODUCTION_BASE_URL,
   RadifClient,
+  SANDBOX_BASE_URL,
   SignatureVerificationError,
   UnexpectedResponseError,
   verifyMessage,
@@ -152,6 +155,44 @@ describe('matching.json', () => {
       const resultWithoutParsing = matchPayment(unparsedPayment(testCase.payment), expected);
       assert.equal(resultWithoutParsing.verdict, testCase.verdict);
       assert.deepEqual(resultWithoutParsing.mismatched, testCase.mismatched);
+    });
+  }
+});
+
+describe('environments.json', () => {
+  const kit = loadConformance('environments');
+  const paymentBody = JSON.stringify(loadConformance('payments').payments.pending);
+
+  it('names the same production and sandbox addresses', () => {
+    assert.equal(PRODUCTION_BASE_URL, kit.production_base_url);
+    assert.equal(SANDBOX_BASE_URL, kit.sandbox_base_url);
+  });
+
+  for (const testCase of kit.cases) {
+    it(`${testCase.name}: ${testCase.error ?? testCase.base_url}`, async () => {
+      const urls = [];
+      const options = {
+        fetch: async (url) => {
+          urls.push(url);
+          return new Response(paymentBody, { status: 200 });
+        },
+      };
+      if ('given_base_url' in testCase) options.baseUrl = testCase.given_base_url;
+      if ('sandbox' in testCase) options.sandbox = testCase.sandbox;
+
+      if (testCase.error !== undefined) {
+        assert.throws(
+          () => new RadifClient(testCase.api_key, options),
+          (error) =>
+            error instanceof ConfigurationError &&
+            error.code === testCase.error &&
+            error.status === 0 &&
+            !error.message.includes(testCase.api_key),
+        );
+        return;
+      }
+      await new RadifClient(testCase.api_key, options).getPayment('p1');
+      assert.deepEqual(urls, [`${testCase.base_url}/shop/payments/p1`]);
     });
   }
 });

@@ -8,11 +8,17 @@
 npm install @radif/node
 ```
 
-## Sandbox
+## Production and sandbox
 
-The sandbox holds test money and a mock bank. To get a sandbox website, email Radif with your business and your test domain. Radif sends back an `rdf_test_` API key and its `rdf_sig_` message secret.
+The client talks to production, `https://api.myradif.com/api/v1` (`PRODUCTION_BASE_URL`), with an `rdf_live_` key. The sandbox, `https://api-stage.radif.me/api/v1` (`SANDBOX_BASE_URL`), holds test money and a mock bank and takes `rdf_test_` keys. To get a sandbox website, email Radif with your business and your test domain. Radif sends back an `rdf_test_` API key and its `rdf_sig_` message secret.
 
-A client built with an `rdf_test_` key talks to the sandbox on its own. An `rdf_live_` key needs `baseUrl`: Radif gives you the production address when your website goes live.
+The key picks the environment on its own. To state it, pass `sandbox: true` (or `false`):
+
+```ts
+const radif = new RadifClient(process.env.RADIF_API_KEY!, { sandbox: true });
+```
+
+A key that contradicts `sandbox` (an `rdf_live_` key with `sandbox: true`, or an `rdf_test_` key with `sandbox: false`) throws `ConfigurationError`, so a test key never reaches production by mistake.
 
 Keep the key and the secret on your server, in its configuration or environment. Never send them to a browser.
 
@@ -104,14 +110,15 @@ The table reads one row per error class, from the status Radif answered. Status 
 | `ServerError` | 5xx | `internal_error`, `service_busy`, or `unknown` for a body that is not Radif's JSON |
 | `ConnectionError` | 0 | no answer after every retry; after a create, send it again with the same key |
 | `SignatureVerificationError` | 0 | `signature_malformed`, `signature_stale`, `signature_mismatch` (also a signed body that is not an event), or `signature_secret_missing` for an empty secret, checked first; `reason` names the part after `signature_` |
-| `ConfigurationError` | 0 | `configuration`: a key that is not `rdf_test_` or `rdf_live_` followed only by `A-Z a-z 0-9 _ -` (a trailing newline or space included), a timeout of zero or less, or a live key without `baseUrl` |
+| `ConfigurationError` | 0 | `configuration`: a key that is not `rdf_test_` or `rdf_live_` followed only by `A-Z a-z 0-9 _ -` (a trailing newline or space included), a timeout of zero or less, or a key that contradicts `sandbox` |
 | `UnexpectedResponseError` | 0 | `invalid_response`: a `2xx` answer or a payment of the wrong shape, refused instead of parsed |
 
 ## Retries and options
 
 ```ts
 const radif = new RadifClient(process.env.RADIF_API_KEY!, {
-  baseUrl: undefined, // required for an rdf_live_ key
+  sandbox: undefined, // true for the sandbox, false for production, unset to let the key decide
+  baseUrl: undefined, // another API address; wins over sandbox and the key
   timeout: 30_000,    // milliseconds per attempt
   maxRetries: 2,
   fetch: undefined,   // your own fetch, if you want one

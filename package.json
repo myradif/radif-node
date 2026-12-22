@@ -1,6 +1,6 @@
 {
   "name": "@radif/node",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Pay with Radif for Node.js: create, read and cancel payments, verify signed messages and match payments to orders.",
   "license": "MIT",
   "author": "Radif",

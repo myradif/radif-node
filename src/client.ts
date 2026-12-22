@@ -5,12 +5,20 @@ import { parsePayment, type Currency, type Payment } from './payment.js';
 import { verifyMessage } from './signature.js';
 import { VERSION } from './version.js';
 
-/** The sandbox's address, used for an `rdf_test_` key when no `baseUrl` is given. */
+/** Production's address, used for an `rdf_live_` key or `sandbox: false`. */
+export const PRODUCTION_BASE_URL = 'https://api.myradif.com/api/v1';
+
+/** The sandbox's address, used for an `rdf_test_` key or `sandbox: true`. */
 export const SANDBOX_BASE_URL = 'https://api-stage.radif.me/api/v1';
 
 /** Options of `RadifClient`. */
 export interface RadifClientOptions {
-  /** The API address. Defaults to the sandbox for an `rdf_test_` key; required for an `rdf_live_` key. */
+  /**
+   * `true` for the sandbox, `false` for production. Unset, the key decides: `rdf_live_` is
+   * production, `rdf_test_` the sandbox. A key that contradicts it is refused.
+   */
+  readonly sandbox?: boolean | undefined;
+  /** The API address. When given it wins over `sandbox` and the key. */
   readonly baseUrl?: string | undefined;
   /** Milliseconds to wait for each attempt. Default 30000. */
   readonly timeout?: number | undefined;
@@ -40,6 +48,7 @@ interface HttpAnswer {
 
 const API_KEY_PATTERN = /^rdf_(test|live)_[A-Za-z0-9_-]+$/;
 const LIVE_KEY_PREFIX = 'rdf_live_';
+const TEST_KEY_PREFIX = 'rdf_test_';
 const UNADDRESSABLE_PAYMENT_IDS: ReadonlySet<string> = new Set(['', '.', '..']);
 const DEFAULT_TIMEOUT_MILLISECONDS = 30_000;
 const DEFAULT_MAX_RETRIES = 2;
@@ -52,8 +61,9 @@ const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 /**
  * The Pay with Radif client: create, read and cancel the payment of an order.
  *
- * Build one from your website's API key. An `rdf_test_` key talks to the sandbox unless you
- * pass `baseUrl`; an `rdf_live_` key needs the production address Radif gave you.
+ * Build one from your website's API key. The key picks the environment: an `rdf_live_` key
+ * talks to production, an `rdf_test_` key to the sandbox. Pass `sandbox: true` (or `false`) to
+ * state it; a key that contradicts it is refused. `baseUrl`, when given, wins over both.
  *
  * A connection failure, a timeout, `429`, `500`, `502`, `503` and `504` are retried up to
  * `maxRetries` times, after 0.5 s, 1 s, then doubling up to 8 s, each with up to 25% random
@@ -76,11 +86,11 @@ export class RadifClient {
 
   /**
    * @param apiKey your website's key, `rdf_test_…` or `rdf_live_…`; sent only as a bearer token
-   * @throws ConfigurationError when the key or an option cannot work
+   * @throws ConfigurationError when the key or an option cannot work, or the key contradicts `sandbox`
    */
   constructor(apiKey: string, options: RadifClientOptions = {}) {
     this.#apiKey = apiKey;
-    this.#baseUrl = resolveBaseUrl(apiKey, options.baseUrl).replace(/\/+$/, '');
+    this.#baseUrl = resolveBaseUrl(apiKey, options.baseUrl, options.sandbox).replace(/\/+$/, '');
     this.#timeoutMilliseconds = options.timeout ?? DEFAULT_TIMEOUT_MILLISECONDS;
     this.#maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
     this.#fetch = options.fetch ?? globalThis.fetch;
@@ -208,18 +218,24 @@ export class RadifClient {
   }
 }
 
-function resolveBaseUrl(apiKey: string, baseUrl: string | undefined): string {
+function resolveBaseUrl(apiKey: string, baseUrl: string | undefined, sandbox: boolean | undefined): string {
   if (typeof apiKey !== 'string' || !API_KEY_PATTERN.test(apiKey)) {
     throw new ConfigurationError('The API key must be rdf_test_ or rdf_live_ followed only by A-Z a-z 0-9 _ -.');
   }
-  const isLiveKey = apiKey.startsWith(LIVE_KEY_PREFIX);
+  if (sandbox !== undefined && typeof sandbox !== 'boolean') {
+    throw new ConfigurationError('sandbox must be true, false or left out.');
+  }
+  if (sandbox === true && apiKey.startsWith(LIVE_KEY_PREFIX)) {
+    throw new ConfigurationError('An rdf_live_ key works only in production: drop sandbox: true, or use an rdf_test_ key for the sandbox.');
+  }
+  if (sandbox === false && apiKey.startsWith(TEST_KEY_PREFIX)) {
+    throw new ConfigurationError('An rdf_test_ key works only in the sandbox: pass sandbox: true, or use an rdf_live_ key for production.');
+  }
   if (baseUrl !== undefined && baseUrl !== '') {
     return baseUrl;
   }
-  if (isLiveKey) {
-    throw new ConfigurationError('An rdf_live_ key needs baseUrl: pass the production address Radif gave you.');
-  }
-  return SANDBOX_BASE_URL;
+  const useSandbox = sandbox ?? apiKey.startsWith(TEST_KEY_PREFIX);
+  return useSandbox ? SANDBOX_BASE_URL : PRODUCTION_BASE_URL;
 }
 
 function paymentPathSegment(paymentId: string): string {

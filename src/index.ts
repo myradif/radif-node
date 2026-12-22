@@ -1,4 +1,4 @@
-export { RadifClient, SANDBOX_BASE_URL } from './client.js';
+export { PRODUCTION_BASE_URL, RadifClient, SANDBOX_BASE_URL } from './client.js';
 export type { CreatePaymentParams, RadifClientOptions } from './client.js';
 export {
   AuthenticationError,

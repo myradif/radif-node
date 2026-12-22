@@ -11,6 +11,7 @@ import {
   RadifClient,
   RadifError,
   RateLimitError,
+  PRODUCTION_BASE_URL,
   SANDBOX_BASE_URL,
   ServerError,
   UnexpectedResponseError,
@@ -56,8 +57,18 @@ describe('client configuration', () => {
     assert.equal(SANDBOX_BASE_URL, 'https://api-stage.radif.me/api/v1');
   });
 
-  it('refuses a live key without a base URL', () => {
-    assert.throws(() => new RadifClient(LIVE_KEY), (error) => error instanceof ConfigurationError && /production address Radif gave you/.test(error.message));
+  it('sends a live key to production by default', async () => {
+    const urls = [];
+    await new RadifClient(LIVE_KEY, { fetch: recordingFetch(urls) }).getPayment('p1');
+    assert.deepEqual(urls, [`${PRODUCTION_BASE_URL}/shop/payments/p1`]);
+    assert.equal(PRODUCTION_BASE_URL, 'https://api.myradif.com/api/v1');
+  });
+
+  it('refuses a live key in the sandbox, naming the fix without the key', () => {
+    assert.throws(
+      () => new RadifClient(LIVE_KEY, { sandbox: true }),
+      (error) => error instanceof ConfigurationError && /drop sandbox: true/.test(error.message) && !error.message.includes(LIVE_KEY),
+    );
   });
 
   it('uses the base URL given for a live key, without a trailing slash', async () => {
